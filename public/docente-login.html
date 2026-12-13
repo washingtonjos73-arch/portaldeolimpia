@@ -1,0 +1,10 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Acesso Docente • IFCE Olimpíadas</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"><link rel="stylesheet" href="/css/style.css"></head>
+<body><header class="hdr" id="hdr"></header><main><div class="wrap">
+<form class="card auth" id="f" novalidate><div class="ic">🔒</div><h1 style="font-size:22px">Painel Docente</h1><p class="sub">Acesso restrito a professores e coordenação do IFCE.</p>
+<div class="f"><label for="email">E-mail institucional</label><input id="email" name="email" type="email" placeholder="professor@ifce.edu.br" autocomplete="username" required></div>
+<div class="f"><label for="senha">Senha</label><div class="pw"><input id="senha" name="senha" type="password" autocomplete="current-password" required><button type="button" aria-label="Mostrar senha">👁</button></div></div>
+<div class="alert no" id="msg" hidden></div><button class="btn pri" style="width:100%;margin-top:14px;padding:11px">Entrar no Painel</button>
+<hr style="border:0;border-top:1px solid var(--line);margin:20px 0 12px"><p class="mut" style="font-size:12px;margin:0">É docente e ainda não tem acesso? <a href="/docente/cadastro" style="color:var(--green);font-weight:700">Solicitar cadastro</a></p><p class="mut" style="font-size:11px">Estudantes não precisam de login para realizar pré-inscrição.</p></form>
+</div></main><footer class="foot" id="ftr"></footer>
+<script src="/js/common.js"></script><script>shell('auth','-')</script><script src="/js/auth.js"></script></body></html>

@@ -1,0 +1,15 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cadastro de Docente • IFCE Olimpíadas</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"><link rel="stylesheet" href="/css/style.css"></head>
+<body><header class="hdr" id="hdr"></header><main><div class="wrap">
+<form class="card auth wide" id="f" novalidate><h1 style="font-size:20px">Cadastro de Docente</h1><p class="sub">Crie o acesso institucional para gerenciar olimpíadas e acompanhar pré-inscrições.</p>
+<div class="fg f"><div class="full"><label for="nome">Nome Completo *</label><input id="nome" name="nome" required><div class="err"></div></div>
+<div><label for="siape">Matrícula SIAPE *</label><input id="siape" name="siape" inputmode="numeric" required><div class="err"></div></div>
+<div><label for="email">E-mail Institucional *</label><input id="email" name="email" type="email" placeholder="nome@ifce.edu.br" required><div class="err"></div></div>
+<div><label for="campus">Campus / Unidade *</label><select id="campus" name="campus"><option>Campus Crato</option><option>Campus Juazeiro do Norte</option><option>Campus Fortaleza</option><option>Campus Sobral</option><option>Outro campus</option></select></div>
+<div><label for="perfil">Perfil de Acesso *</label><select id="perfil" name="perfil"><option>Professor Orientador</option><option>Coordenação</option></select></div>
+<div><label for="senha">Senha *</label><div class="pw"><input id="senha" name="senha" type="password" autocomplete="new-password" required><button type="button" aria-label="Mostrar senha">👁</button></div><div class="err"></div></div>
+<div><label for="confirmar">Confirmar Senha *</label><div class="pw"><input id="confirmar" name="confirmar" type="password" autocomplete="new-password" required><button type="button" aria-label="Mostrar senha">👁</button></div><div class="err"></div></div></div>
+<div class="alert ok">O acesso ao Painel Docente é restrito a servidores do IFCE com e-mail institucional.</div><div class="alert no" id="msg" hidden></div>
+<div style="display:flex;gap:8px;justify-content:flex-end"><a class="btn" href="/docente/login">Cancelar</a><button class="btn pri">Cadastrar Docente</button></div></form>
+</div></main><footer class="foot" id="ftr"></footer>
+<script src="/js/common.js"></script><script>shell('auth','-')</script><script src="/js/auth.js"></script></body></html>

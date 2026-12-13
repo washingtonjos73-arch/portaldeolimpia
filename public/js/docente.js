@@ -1,0 +1,69 @@
+if (!sessionStorage.getItem('token')) location.href = '/docente/login';
+const me = JSON.parse(sessionStorage.getItem('docente') || '{}'); let olims = [], editId = null, contagens = {};
+const rows = (el, html, cols) => (el.innerHTML = html || `<tr><td class="empty" colspan="${cols}">Nada por aqui ainda.</td></tr>`);
+function tab(t) { $$('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === t)); ['ins', 'ger', 'apr'].forEach((s) => ($('#' + s).hidden = s !== t)); $('#exp').hidden = t !== 'ins'; if (t === 'apr') loadApr(); }
+$$('.tabs button').forEach((b) => (b.onclick = () => tab(b.dataset.t)));
+if (me.perfil === 'Coordenação') $('#tapr').hidden = false;
+
+async function loadOlims() {
+  const d = await api('/api/olimpiadas'); olims = d.itens; contagens = await api('/api/docente/contagens');
+  $('[data-t=ger]').textContent = `Gerenciar Olimpíadas (${d.total})`;
+  const cur = $('#fo').value; $('#fo').innerHTML = '<option value="">Olimpíada: Todas</option>' + olims.map((o) => `<option value="${o.id}">${esc(o.sigla)} — ${esc(o.nome)}</option>`).join(''); $('#fo').value = cur || 'obg';
+  $('#ft').innerHTML = '<option value="">Turma: Todas</option>' + TURMAS.map((t) => `<option>${t}</option>`).join('');
+  renderGer(); loadIns();
+}
+async function loadIns() {
+  const d = await api('/api/docente/inscritos?' + new URLSearchParams({ olimpiada: $('#fo').value, turma: $('#ft').value, q: $('#fq').value }));
+  const o = olims.find((x) => x.id === $('#fo').value);
+  $('#cnt').innerHTML = `Exibindo ${d.itens.length} inscritos${o ? ' em <b>' + esc(o.sigla) + ' — ' + esc(o.nome) + '</b>' : ''}`;
+  rows($('#r1'), d.itens.map((i) => `<tr><td class="first" data-l="Nome"><b>${esc(i.nome)}</b></td><td data-l="CPF" class="num">${esc(i.cpf)}</td><td data-l="Turma">${esc(i.turma)}</td>
+    <td data-l="Contato">${esc(i.email)}<br><span class="mut">${esc(i.telefone)}</span></td><td data-l="Equipe">${esc(i.equipe || '—')}</td><td data-l="Inscrição" class="mut">${fmt(i.data)}</td>
+    <td data-l=""><button class="ico" title="Excluir" aria-label="Excluir inscrição de ${esc(i.nome)}" data-del="${i.id}">🗑</button></td></tr>`).join(''), 7);
+}
+function renderGer() {
+  const t = $('#gq').value.toLowerCase(), s = $('#gs').value;
+  rows($('#r2'), olims.filter((o) => (!t || (o.sigla + o.nome).toLowerCase().includes(t)) && (!s || o.status === s)).map((o) => `<tr><td class="first" data-l="Olimpíada"><b>${esc(o.sigla)}</b> — ${esc(o.nome)}</td>
+    <td data-l="Eixo"><span class="mut">${esc(o.eixo)}</span><br>${modTag(o)}</td><td data-l="Prazo interno"><b>${fmt(o.prazo)}</b></td><td data-l="Inscritos">${contagens[o.id] || 0} alunos</td>
+    <td data-l="Status"><select class="badge ${ST[o.status][1]}" data-st="${o.id}" aria-label="Status de ${esc(o.sigla)}" style="border:0">${Object.entries(ST).map(([k, v]) => `<option value="${k}" ${k === o.status ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></td>
+    <td data-l=""><button class="btn sm" data-ed="${o.id}">✏ Editar</button> <button class="ico" data-rm="${o.id}" aria-label="Excluir ${esc(o.sigla)}">🗑</button></td></tr>`).join(''), 6);
+}
+async function loadApr() {
+  const d = await api('/api/docente/aprovacoes'); $('#tapr').innerHTML = `Aprovações${d.length ? `<span class="n">${d.length}</span>` : ''}`;
+  rows($('#r3'), d.map((x) => `<tr><td class="first" data-l="Docente"><b>Prof. ${esc(x.nome)}</b><br><span class="mut" style="font-weight:400;font-size:11px">${esc(x.email)}</span></td><td data-l="SIAPE">${esc(x.siape)}</td><td data-l="Campus">${esc(x.campus)}</td><td data-l="Perfil">${esc(x.perfil)}</td><td data-l="Pedido" class="mut">${fmt(x.data)}</td>
+    <td data-l=""><button class="btn pri sm" data-ap="${x.id}">Aprovar</button> <button class="btn sm danger" data-rc="${x.id}">Recusar</button></td></tr>`).join(''), 6);
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  try {
+    if (d.del && confirm('Excluir esta pré-inscrição?')) { await api('/api/docente/inscritos/' + d.del, { method: 'DELETE' }); toast('Inscrição excluída'); await loadOlims(); }
+    if (d.rm && confirm('Excluir esta olimpíada?')) { await api('/api/docente/olimpiadas/' + d.rm, { method: 'DELETE' }); toast('Olimpíada excluída'); await loadOlims(); }
+    if (d.ed) openModal(olims.find((o) => o.id === d.ed));
+    if (d.ap || d.rc) { await api(`/api/docente/aprovacoes/${d.ap || d.rc}/${d.ap ? 'aprovar' : 'recusar'}`, { method: 'POST' }); toast(d.ap ? 'Docente aprovado' : 'Solicitação recusada'); loadApr(); }
+  } catch (er) { toast(er.message); }
+});
+document.addEventListener('change', async (e) => { if (e.target.dataset.st) { try { await api('/api/docente/olimpiadas/' + e.target.dataset.st, { method: 'PUT', body: { status: e.target.value } }); toast('Status atualizado'); loadOlims(); } catch (er) { toast(er.message); } } });
+$('#fo').onchange = $('#ft').onchange = loadIns; let tm; $('#fq').oninput = () => { clearTimeout(tm); tm = setTimeout(loadIns, 200); }; $('#gq').oninput = $('#gs').onchange = renderGer;
+$('#exp').onclick = async () => {
+  const r = await fetch('/api/docente/exportar?olimpiada=' + $('#fo').value, { headers: { Authorization: 'Bearer ' + sessionStorage.getItem('token') } });
+  if (!r.ok) return toast('Não foi possível gerar a planilha.');
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(await r.blob()), download: `inscritos-${$('#fo').value || 'todas'}.xlsx` }); a.click(); URL.revokeObjectURL(a.href);
+};
+// ---- Modal de olimpíada ----
+const mb = $('#mb'), mf = $('#mf');
+const docRow = (d = {}) => { const r = document.createElement('div'); r.className = 'row'; r.style.cssText = 'margin-bottom:8px;flex-wrap:nowrap'; r.innerHTML = `<input placeholder="Título (ex.: Edital Oficial 2026)" value="${esc(d.titulo)}"><input placeholder="https://..." value="${esc(d.url)}">`; $('#docs').append(r); };
+function openModal(o) {
+  editId = o?.id || null; mf.reset(); $('#docs').innerHTML = ''; $('#mm').hidden = true; $('#mt').textContent = o ? 'Editar Olimpíada' : 'Cadastrar Nova Olimpíada';
+  if (o) { ['sigla', 'nome', 'eixo', 'status', 'modalidade', 'participacao', 'publico'].forEach((k) => (mf.elements[k].value = o[k])); mf.elements.prazo.value = /^\d{4}-/.test(o.prazo) ? o.prazo : ''; mf.elements.prova.value = /^\d{4}-/.test(o.prova) ? o.prova : ''; mf.elements.exigeEquipe.checked = o.exigeEquipe; }
+  (o?.docs?.length ? o.docs : [{}]).forEach(docRow); mb.classList.add('open'); mf.elements.sigla.focus();
+}
+const closeModal = () => mb.classList.remove('open');
+$('#nova').onclick = () => openModal(); $('#cx').onclick = $('#mx').onclick = closeModal; $('#add').onclick = () => docRow(); mb.addEventListener('click', (e) => { if (e.target === mb) closeModal(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+mf.onsubmit = async (e) => {
+  e.preventDefault(); const b = Object.fromEntries(new FormData(mf)); b.exigeEquipe = mf.elements.exigeEquipe.checked;
+  if (!b.prazo && editId) delete b.prazo; if (!b.prova && editId) delete b.prova;
+  b.docs = $$('#docs .row').map((r) => { const [t, u] = $$('input', r); return { titulo: t.value.trim(), url: u.value.trim() }; });
+  try { await api(editId ? '/api/docente/olimpiadas/' + editId : '/api/docente/olimpiadas', { method: editId ? 'PUT' : 'POST', body: b }); closeModal(); toast('Olimpíada salva'); loadOlims(); }
+  catch (er) { $('#mm').textContent = er.message; $('#mm').hidden = false; }
+};
+tab('ins'); loadOlims().catch((er) => toast(er.message));

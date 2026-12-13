@@ -1,0 +1,21 @@
+{
+  "name": "portal-olimpiadas",
+  "version": "1.0.0",
+  "description": "Portal de Olimpíadas Acadêmicas do IFCE",
+  "license": "ISC",
+  "author": "Washington",
+  "type": "commonjs",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "seed": "node scripts/seed.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
+    "bcryptjs": "^2.4.3",
+    "dotenv": "^18.0.10",
+    "exceljs": "^4.4.0",
+    "express": "^5.3.0"
+  }
+}
