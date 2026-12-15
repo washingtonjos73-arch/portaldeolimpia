@@ -2,10 +2,27 @@ require('dotenv').config();
 const express = require('express');
 const path = require('path');
 
+const PROD = process.env.NODE_ENV === 'production';
+// Em produção o servidor se recusa a subir mal configurado (evita rodar em memória ou com segredo padrão).
+if (PROD) {
+  const falta = ['SUPABASE_URL', 'SUPABASE_KEY', 'JWT_SECRET'].filter((k) => !process.env[k]);
+  if (falta.length) { console.error('Configuração incompleta em produção. Defina: ' + falta.join(', ')); process.exit(1); }
+  if (process.env.JWT_SECRET.length < 24) { console.error('JWT_SECRET muito curto: use ao menos 24 caracteres.'); process.exit(1); }
+}
+
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(express.json());
+app.disable('x-powered-by');
+app.set('trust proxy', 1); // atrás do proxy da hospedagem, para enxergar o IP real
+app.use((req, res, next) => {
+  res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()' });
+  if (PROD) res.set('Strict-Transport-Security', 'max-age=15552000; includeSubDomains');
+  next();
+});
+app.use(express.json({ limit: '100kb' }));
+app.get('/health', (req, res) => res.json({ ok: true }));
 app.use('/api', require('./src/routes/api'));
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -18,10 +35,11 @@ app.get('/docente/cadastro', page('docente-cadastro.html'));
 app.get('/docente/analise', page('docente-analise.html'));
 app.get('/docente', page('docente.html'));
 
-// Erros inesperados (ex.: falha de conexão com o Supabase)
 app.use((err, req, res, next) => {
+  if (err.type === 'entity.too.large') return res.status(413).json({ message: 'Arquivo muito grande (máximo 2 MB).' });
+  if (err.type === 'entity.parse.failed') return res.status(400).json({ message: 'Requisição inválida.' });
   console.error(err);
   res.status(500).json({ message: 'Erro interno. Tente novamente em instantes.' });
 });
 
-app.listen(PORT, () => console.log(`Servidor rodando em http://localhost:${PORT}`));
+app.listen(PORT, () => console.log(`Servidor rodando em http://localhost:${PORT}${PROD ? ' (produção)' : ''}`));

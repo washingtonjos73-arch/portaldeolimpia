@@ -1,11 +1,12 @@
 if (!sessionStorage.getItem('token')) location.href = '/docente/login';
-const me = JSON.parse(sessionStorage.getItem('docente') || '{}'); let olims = [], editId = null, contagens = {};
+const me = JSON.parse(sessionStorage.getItem('docente') || '{}'); let olims = [], editId = null, contagens = {}, imgFile = null, imgRemove = false;
 const rows = (el, html, cols) => (el.innerHTML = html || `<tr><td class="empty" colspan="${cols}">Nada por aqui ainda.</td></tr>`);
 function tab(t) { $$('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === t)); ['ins', 'ger', 'apr'].forEach((s) => ($('#' + s).hidden = s !== t)); $('#exp').hidden = t !== 'ins'; if (t === 'apr') loadApr(); }
 $$('.tabs button').forEach((b) => (b.onclick = () => tab(b.dataset.t)));
 if (me.perfil === 'Coordenação') $('#tapr').hidden = false;
 
 async function loadOlims() {
+  if (!TURMAS.length) await loadTurmas();
   const d = await api('/api/olimpiadas'); olims = d.itens; contagens = await api('/api/docente/contagens');
   $('[data-t=ger]').textContent = `Gerenciar Olimpíadas (${d.total})`;
   const cur = $('#fo').value; $('#fo').innerHTML = '<option value="">Olimpíada: Todas</option>' + olims.map((o) => `<option value="${o.id}">${esc(o.sigla)} — ${esc(o.nome)}</option>`).join(''); $('#fo').value = cur || 'obg';
@@ -50,9 +51,19 @@ $('#exp').onclick = async () => {
 };
 // ---- Modal de olimpíada ----
 const mb = $('#mb'), mf = $('#mf');
+const setThumb = (url) => { $('#thumb').innerHTML = url ? `<img src="${esc(url)}" alt="Imagem da olimpíada">` : '<span class="mut" style="font-size:11px">Sem imagem</span>'; $('#imgrm').hidden = !url; };
+$('#imgbtn').onclick = () => $('#img').click();
+$('#img').onchange = (e) => {
+  const f = e.target.files[0]; if (!f) return; const err = $('#imgerr'); err.textContent = '';
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(f.type)) { err.textContent = 'Formato inválido. Use PNG, JPG ou WebP.'; e.target.value = ''; return; }
+  if (f.size > 2 * 1024 * 1024) { err.textContent = 'A imagem tem mais de 2 MB.'; e.target.value = ''; return; }
+  imgFile = f; imgRemove = false; setThumb(URL.createObjectURL(f));
+};
+$('#imgrm').onclick = () => { imgFile = null; imgRemove = true; $('#img').value = ''; setThumb(''); };
 const docRow = (d = {}) => { const r = document.createElement('div'); r.className = 'row'; r.style.cssText = 'margin-bottom:8px;flex-wrap:nowrap'; r.innerHTML = `<input placeholder="Título (ex.: Edital Oficial 2026)" value="${esc(d.titulo)}"><input placeholder="https://..." value="${esc(d.url)}">`; $('#docs').append(r); };
 function openModal(o) {
-  editId = o?.id || null; mf.reset(); $('#docs').innerHTML = ''; $('#mm').hidden = true; $('#mt').textContent = o ? 'Editar Olimpíada' : 'Cadastrar Nova Olimpíada';
+  editId = o?.id || null; mf.reset(); $('#docs').innerHTML = ''; $('#mm').hidden = true;
+  imgFile = null; imgRemove = false; $('#img').value = ''; $('#imgerr').textContent = ''; setThumb(o?.imagemUrl || ''); $('#mt').textContent = o ? 'Editar Olimpíada' : 'Cadastrar Nova Olimpíada';
   if (o) { ['sigla', 'nome', 'eixo', 'status', 'modalidade', 'participacao', 'publico'].forEach((k) => (mf.elements[k].value = o[k])); mf.elements.prazo.value = /^\d{4}-/.test(o.prazo) ? o.prazo : ''; mf.elements.prova.value = /^\d{4}-/.test(o.prova) ? o.prova : ''; mf.elements.exigeEquipe.checked = o.exigeEquipe; }
   (o?.docs?.length ? o.docs : [{}]).forEach(docRow); mb.classList.add('open'); mf.elements.sigla.focus();
 }
@@ -63,7 +74,14 @@ mf.onsubmit = async (e) => {
   e.preventDefault(); const b = Object.fromEntries(new FormData(mf)); b.exigeEquipe = mf.elements.exigeEquipe.checked;
   if (!b.prazo && editId) delete b.prazo; if (!b.prova && editId) delete b.prova;
   b.docs = $$('#docs .row').map((r) => { const [t, u] = $$('input', r); return { titulo: t.value.trim(), url: u.value.trim() }; });
-  try { await api(editId ? '/api/docente/olimpiadas/' + editId : '/api/docente/olimpiadas', { method: editId ? 'PUT' : 'POST', body: b }); closeModal(); toast('Olimpíada salva'); loadOlims(); }
-  catch (er) { $('#mm').textContent = er.message; $('#mm').hidden = false; }
+  try {
+    const r = await api(editId ? '/api/docente/olimpiadas/' + editId : '/api/docente/olimpiadas', { method: editId ? 'PUT' : 'POST', body: b });
+    editId = r.id; // se a imagem falhar, um novo "Salvar" edita esta mesma olimpíada
+    if (imgFile) {
+      const up = await fetch(`/api/docente/olimpiadas/${r.id}/imagem`, { method: 'PUT', headers: { 'Content-Type': imgFile.type, Authorization: 'Bearer ' + sessionStorage.getItem('token') }, body: imgFile });
+      if (!up.ok) { loadOlims(); throw new Error('A olimpíada foi salva, mas a imagem não: ' + ((await up.json().catch(() => ({}))).message || 'falha no envio.')); }
+    } else if (imgRemove) await api(`/api/docente/olimpiadas/${r.id}/imagem`, { method: 'DELETE' });
+    closeModal(); toast('Olimpíada salva'); loadOlims();
+  } catch (er) { $('#mm').textContent = er.message; $('#mm').hidden = false; }
 };
 tab('ins'); loadOlims().catch((er) => toast(er.message));

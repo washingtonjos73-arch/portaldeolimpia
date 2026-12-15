@@ -1,4 +1,5 @@
-const router = require('express').Router();
+const express = require('express');
+const router = express.Router();
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const ExcelJS = require('exceljs');
@@ -6,7 +7,15 @@ const db = require('../data/store');
 const TURMAS = require('../config/turmas');
 
 // ---------- utilitários ----------
-const SECRET = process.env.JWT_SECRET || 'dev-secret-troque-no-env';
+if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) throw new Error('JWT_SECRET obrigatório em produção');
+const SECRET = process.env.JWT_SECRET || 'dev-secret-troque-no-env'; // o padrão só vale em desenvolvimento
+
+// Limite de tentativas de login erradas: 5 por e-mail+IP a cada 15 minutos
+const falhas = new Map();
+const chave = (req) => req.ip + '|' + String(req.body.email || '').toLowerCase();
+const bloqueado = (k) => { const f = falhas.get(k); if (f && Date.now() - f.t > 15 * 60e3) { falhas.delete(k); return false; } return !!f && f.n >= 5; };
+const registraFalha = (k) => { const f = falhas.get(k); falhas.set(k, { n: (f && Date.now() - f.t <= 15 * 60e3 ? f.n : 0) + 1, t: Date.now() }); };
+setInterval(() => { for (const [k, f] of falhas) if (Date.now() - f.t > 15 * 60e3) falhas.delete(k); }, 10 * 60e3).unref();
 const b64 = (s) => Buffer.from(s).toString('base64url');
 const sign = (p) => { const body = b64(JSON.stringify(p)); return body + '.' + crypto.createHmac('sha256', SECRET).update(body).digest('base64url'); };
 function verify(t = '') {
@@ -64,6 +73,7 @@ router.post('/olimpiadas/:id/inscricoes', async (req, res) => {
   const letra = (b.turmaLetra || '').trim().toUpperCase();
   if (TURMAS.includes(b.turma) && !/^[A-Z0-9]{1,3}$/.test(letra)) e.turma = 'Informe a letra da turma (ex.: A, B, C).';
   if (o.exigeEquipe && !(b.equipe || '').trim()) e.equipe = 'Informe o nome da equipe e membros.';
+  if (!b.confirmaCampus) e.confirmaCampus = 'Confirme que você é estudante do IFCE Campus Crato.';
   if (!b.consentimento) e.consentimento = 'É necessário autorizar o uso dos dados.';
   if (Object.keys(e).length) return fail(res, 422, 'Corrija os campos destacados.', e);
   const c = onlyDigits(b.cpf), cpf = `${c.slice(0, 3)}.${c.slice(3, 6)}.${c.slice(6, 9)}-${c.slice(9)}`;
@@ -75,8 +85,11 @@ router.post('/olimpiadas/:id/inscricoes', async (req, res) => {
 // ---------- Docente: acesso ----------
 router.post('/docente/login', async (req, res) => {
   const { email = '', senha = '' } = req.body;
+  const k = chave(req);
+  if (bloqueado(k)) return fail(res, 429, 'Muitas tentativas. Aguarde 15 minutos e tente de novo.');
   const d = await db.getDocenteByEmail(email.trim());
-  if (!d || !bcrypt.compareSync(senha, d.senha)) return fail(res, 401, 'E-mail ou senha incorretos.');
+  if (!d || !bcrypt.compareSync(senha, d.senha)) { registraFalha(k); return fail(res, 401, 'E-mail ou senha incorretos.'); }
+  falhas.delete(k);
   if (d.status !== 'aprovado') return fail(res, 403, 'Seu cadastro ainda aguarda aprovação.', { pendente: true, email: d.email });
   res.json({ token: sign({ id: d.id, exp: Date.now() + 8 * 3600e3 }), docente: pub(d) });
 });
@@ -142,7 +155,30 @@ router.put('/docente/olimpiadas/:id', auth, async (req, res) => {
   if (!o.sigla || !o.nome) return fail(res, 422, 'Sigla e nome são obrigatórios.');
   res.json(await db.updateOlimpiada(atual.id, o));
 });
-router.delete('/docente/olimpiadas/:id', auth, async (req, res) => { await db.deleteOlimpiada(req.params.id); res.json({ ok: true }); });
+router.delete('/docente/olimpiadas/:id', auth, async (req, res) => {
+  try { await db.removerImagem(req.params.id); } catch { /* a imagem é opcional */ }
+  await db.deleteOlimpiada(req.params.id); res.json({ ok: true });
+});
+
+// ---------- Imagem da olimpíada (PNG, JPG ou WebP, até 2 MB) ----------
+function tipoImagem(b) {
+  if (b.length > 12 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b.length > 12 && b.subarray(0, 4).toString() === 'RIFF' && b.subarray(8, 12).toString() === 'WEBP') return 'image/webp';
+  return null; // confere o conteúdo do arquivo, e não só o que o navegador declara
+}
+router.put('/docente/olimpiadas/:id/imagem', auth, express.raw({ type: () => true, limit: '2mb' }), async (req, res) => {
+  if (!(await db.getOlimpiada(req.params.id))) return fail(res, 404, 'Olimpíada não encontrada.');
+  const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  if (!buf.length) return fail(res, 422, 'Nenhuma imagem recebida.');
+  const tipo = tipoImagem(buf);
+  if (!tipo) return fail(res, 415, 'Formato inválido. Use PNG, JPG ou WebP.');
+  res.json({ imagemUrl: await db.salvarImagem(req.params.id, buf, tipo) });
+});
+router.delete('/docente/olimpiadas/:id/imagem', auth, async (req, res) => {
+  if (!(await db.getOlimpiada(req.params.id))) return fail(res, 404, 'Olimpíada não encontrada.');
+  await db.removerImagem(req.params.id); res.json({ ok: true });
+});
 
 // ---------- Aprovações (coordenação) ----------
 router.get('/docente/aprovacoes', auth, coord, async (req, res) => res.json((await db.listPendentes()).map(pub)));

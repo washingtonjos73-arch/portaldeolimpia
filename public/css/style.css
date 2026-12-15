@@ -84,3 +84,10 @@ h2{font-size:15px;margin:0 0 4px}
 .f input[type=checkbox],.chk input{width:auto;padding:0;margin-top:2px;flex:none}
 #mf .row{align-items:flex-start}#mf #docs .row{gap:8px}#mf #docs input{min-width:0}
 .duo{display:flex;gap:8px}.duo select{flex:1;min-width:0}.duo input{width:110px;flex:none}
+.brand svg{width:auto;height:26px;flex:none}.brand span{display:flex;flex-direction:column;line-height:1.15}.brand small{font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#8fdca0}
+.notice{background:#fff8e1;border:1px solid #f1dc9a;color:#6b4d00;border-radius:8px;padding:9px 12px;font-size:12px;margin:0 0 18px}
+
+.olyt{display:flex;gap:12px;align-items:center}.olyt img{width:44px;height:44px;object-fit:contain;border-radius:8px;border:1px solid var(--line);background:#fff;flex:none}.olyt.big img{width:64px;height:64px}
+.oly .olyt h3{margin:0}
+.up{display:flex;gap:12px;align-items:stretch}.drop{flex:1;border:1px dashed #b7c7d3;border-radius:8px;background:#fff;padding:14px;font:inherit;font-size:12px;color:var(--txt);text-align:left}.drop small{display:block;color:var(--mut);margin-top:3px}.drop:hover{border-color:var(--green)}
+.thumb{width:76px;min-height:56px;border:1px solid var(--line);border-radius:8px;background:var(--bg);display:grid;place-items:center;overflow:hidden;flex:none}.thumb img{max-width:100%;max-height:72px;object-fit:contain}

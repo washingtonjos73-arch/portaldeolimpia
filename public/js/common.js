@@ -18,20 +18,20 @@ async function api(url, opt = {}) {
   return j;
 }
 function toast(m) { const t = Object.assign(document.createElement('div'), { className: 'toast', textContent: m, role: 'status' }); document.body.append(t); setTimeout(() => t.remove(), 2800); }
-const LOGO = '<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><rect x="2" y="2" width="4" height="4"/><rect x="8" y="2" width="4" height="4"/><rect x="14" y="2" width="4" height="4"/><rect x="2" y="8" width="4" height="4"/><rect x="8" y="8" width="4" height="4"/><rect x="2" y="14" width="4" height="4"/><rect x="8" y="14" width="4" height="4"/></svg>';
+const LOGO = '<svg viewBox="0 0 22 30" fill="#fff" role="img" aria-label="IFCE"><circle cx="3" cy="3" r="3"/><rect x="8" y="0" width="6" height="6" rx="1"/><rect x="16" y="0" width="6" height="6" rx="1"/><rect x="0" y="8" width="6" height="6" rx="1"/><rect x="8" y="8" width="6" height="6" rx="1"/><rect x="0" y="16" width="6" height="6" rx="1"/><rect x="8" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="0" y="24" width="6" height="6" rx="1"/><rect x="8" y="24" width="6" height="6" rx="1"/></svg>';
 function shell(kind, active) {
   const h = $('#hdr'), logged = !!sessionStorage.getItem('token');
-  if (kind === 'public') h.innerHTML = `<div class="wrap"><a class="brand" href="/">${LOGO}<span>IFCE • Portal de Olimpíadas Acadêmicas</span></a>
+  if (kind === 'public') h.innerHTML = `<div class="wrap"><a class="brand" href="/">${LOGO}<span>IFCE • Portal de Olimpíadas Acadêmicas<small>Campus Crato</small></span></a>
     <nav class="nav"><a href="/" class="${active === 'o' ? 'on' : ''}">Olimpíadas</a><a href="/calendario" class="${active === 'c' ? 'on' : ''}">Calendário Unificado</a></nav>
     <div class="hdr-act"><a class="btn ghost" href="${logged ? '/docente' : '/docente/login'}">Painel Docente</a></div>
     <button class="burger" aria-label="Menu">☰</button></div>`;
-  else if (kind === 'docente') h.innerHTML = `<div class="wrap"><a class="brand" href="/docente">${LOGO}<span>Painel Docente • IFCE</span></a>
+  else if (kind === 'docente') h.innerHTML = `<div class="wrap"><a class="brand" href="/docente">${LOGO}<span>Painel Docente • IFCE<small>Campus Crato</small></span></a>
     <nav class="nav"><a href="/calendario">Calendário</a></nav><div class="hdr-act"><a class="btn ghost" href="/">Ver Portal Público</a><button class="btn ghost" id="sair">Sair</button></div>
     <button class="burger" aria-label="Menu">☰</button></div>`;
-  else h.innerHTML = `<div class="wrap"><a class="brand" href="/">${LOGO}<span>IFCE • Portal de Olimpíadas Acadêmicas</span></a><div class="hdr-act"><a class="btn ghost" href="/">← Voltar ao Portal</a></div><button class="burger" aria-label="Menu">☰</button></div>`;
+  else h.innerHTML = `<div class="wrap"><a class="brand" href="/">${LOGO}<span>IFCE • Portal de Olimpíadas Acadêmicas<small>Campus Crato</small></span></a><div class="hdr-act"><a class="btn ghost" href="/">← Voltar ao Portal</a></div><button class="burger" aria-label="Menu">☰</button></div>`;
   $('.burger', h).onclick = () => h.classList.toggle('open');
   const s = $('#sair'); if (s) s.onclick = async () => { try { await api('/api/docente/logout', { method: 'POST' }); } catch {} sessionStorage.clear(); location.href = '/'; };
-  $('#ftr').innerHTML = '<div class="wrap"><span>Instituto Federal de Educação, Ciência e Tecnologia do Ceará (IFCE) • Portal de Olimpíadas Acadêmicas</span><span>Pró-Reitoria de Ensino • Coordenação de Competições Científicas</span></div>';
+  $('#ftr').innerHTML = '<div class="wrap"><span>Instituto Federal de Educação, Ciência e Tecnologia do Ceará (IFCE) • Campus Crato • Portal de Olimpíadas Acadêmicas</span><span>Pró-Reitoria de Ensino • Coordenação de Competições Científicas</span></div>';
 }
 function showErrors(form, errs) {
   $$('.err', form).forEach((e) => (e.textContent = '')); $$('.bad', form).forEach((e) => e.classList.remove('bad'));
@@ -41,3 +41,13 @@ function showErrors(form, errs) {
 const maskCPF = (v) => v.replace(/\D/g, '').slice(0, 11).replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2');
 const maskTel = (v) => v.replace(/\D/g, '').slice(0, 11).replace(/^(\d{2})(\d)/, '($1) $2').replace(/(\d{5})(\d{1,4})$/, '$1-$2');
 function bindPw() { $$('.pw button').forEach((b) => (b.onclick = () => { const i = b.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; })); }
+
+
+
+// Ícone da aba (favicon): garantido em todas as páginas que carregam este arquivo
+(function () {
+  [['icon', '/favicon.svg', 'image/svg+xml'], ['icon', '/favicon.ico', ''], ['apple-touch-icon', '/apple-touch-icon.png', '']].forEach(([rel, href, type]) => {
+    if (document.head.querySelector(`link[href="${href}"]`)) return;
+    const l = document.createElement('link'); l.rel = rel; l.href = href; if (type) l.type = type; document.head.append(l);
+  });
+})();
