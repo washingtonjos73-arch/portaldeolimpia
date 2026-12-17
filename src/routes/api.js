@@ -5,6 +5,8 @@ const bcrypt = require('bcryptjs');
 const ExcelJS = require('exceljs');
 const db = require('../data/store');
 const TURMAS = require('../config/turmas');
+const { textoFases, ord } = require('../data/etapas');
+const { ordenar } = require('../data/ordem');
 
 // ---------- utilitários ----------
 if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) throw new Error('JWT_SECRET obrigatório em produção');
@@ -53,7 +55,7 @@ router.get('/olimpiadas', async (req, res) => {
   const { q = '', area = '', status = '' } = req.query, t = q.toLowerCase();
   const todas = await db.listOlimpiadas();
   res.json({ total: todas.length, areas: [...new Set(todas.map((o) => o.eixo))],
-    itens: todas.filter((o) => (!t || o.sigla.toLowerCase().includes(t) || o.nome.toLowerCase().includes(t)) && (!area || o.eixo === area) && (!status || o.status === status)) });
+    itens: ordenar(todas.filter((o) => (!t || o.sigla.toLowerCase().includes(t) || o.nome.toLowerCase().includes(t)) && (!area || o.eixo === area) && (!status || o.status === status))) });
 });
 router.get('/olimpiadas/:id', async (req, res) => {
   const o = await db.getOlimpiada(req.params.id);
@@ -90,6 +92,7 @@ router.post('/docente/login', async (req, res) => {
   const d = await db.getDocenteByEmail(email.trim());
   if (!d || !bcrypt.compareSync(senha, d.senha)) { registraFalha(k); return fail(res, 401, 'E-mail ou senha incorretos.'); }
   falhas.delete(k);
+  if (d.status === 'revogado') return fail(res, 403, 'Seu acesso foi revogado. Procure a coordenação do portal.');
   if (d.status !== 'aprovado') return fail(res, 403, 'Seu cadastro ainda aguarda aprovação.', { pendente: true, email: d.email });
   res.json({ token: sign({ id: d.id, exp: Date.now() + 8 * 3600e3 }), docente: pub(d) });
 });
@@ -104,13 +107,12 @@ router.post('/docente/cadastro', async (req, res) => {
   if (!['Professor Orientador', 'Coordenação'].includes(b.perfil)) e.perfil = 'Perfil inválido.';
   if (Object.keys(e).length) return fail(res, 422, 'Corrija os campos destacados.', e);
   if (await db.getDocenteByEmail(b.email.trim())) return fail(res, 409, 'Este e-mail já possui cadastro.', { email: 'E-mail já cadastrado.' });
-  // Próximo passo: enviar e-mail de confirmação (ex.: Supabase Auth) antes de listar na aprovação.
   const d = await db.createDocente({ nome: b.nome.trim(), email: b.email.trim().toLowerCase(), siape: onlyDigits(b.siape), campus: b.campus, perfil: b.perfil, senha: bcrypt.hashSync(b.senha, 10) });
   res.status(201).json(pub(d));
 });
 router.get('/docente/status', async (req, res) => {
   const d = await db.getDocenteByEmail((req.query.email || '').trim());
-  d ? res.json(pub(d)) : fail(res, 404, 'Cadastro não encontrado.');
+  d ? res.json({ email: d.email, status: d.status }) : fail(res, 404, 'Cadastro não encontrado.');
 });
 router.get('/docente/me', auth, (req, res) => res.json(pub(req.user)));
 
@@ -137,9 +139,17 @@ router.get('/docente/exportar', auth, async (req, res) => {
   await wb.xlsx.write(res); res.end();
 });
 
-const campos = (b) => ({ sigla: (b.sigla || '').trim(), nome: (b.nome || '').trim(), eixo: b.eixo, status: b.status, modalidade: b.modalidade, participacao: b.participacao,
-  fases: b.fases, prazo: b.prazo || '', prova: b.prova || '', resultado: b.resultado || '—', publico: b.publico || '', exigeEquipe: !!b.exigeEquipe,
-  docs: (b.docs || []).filter((d) => d.titulo && d.url) });
+const limpaEtapas = (b) => {
+  const lista = Array.isArray(b.etapas) ? b.etapas : (b.prova ? [{ nome: '1ª Fase', data: b.prova }] : []); // cliente antigo: só a 1ª fase
+  return lista.slice(0, 8).map((e, i) => ({ nome: String(e.nome || '').trim().slice(0, 40) || ord(i), data: String(e.data || '').trim().slice(0, 40) }))
+    .filter((e, i) => e.data || String(lista[i].nome || '').trim());
+};
+const campos = (b) => {
+  const etapas = limpaEtapas(b);
+  return { sigla: (b.sigla || '').trim(), nome: (b.nome || '').trim(), eixo: b.eixo, status: b.status, modalidade: b.modalidade, participacao: b.participacao,
+    etapas, fases: textoFases(etapas), prazo: b.prazo || '', prova: (etapas[0] && etapas[0].data) || '', resultado: b.resultado || '—', publico: b.publico || '', exigeEquipe: !!b.exigeEquipe,
+    docs: (b.docs || []).filter((d) => d.titulo && d.url) };
+};
 const slug = (s) => s.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
 router.post('/docente/olimpiadas', auth, async (req, res) => {
   const o = campos(req.body);
@@ -189,6 +199,23 @@ router.post('/docente/aprovacoes/:id/:acao', auth, coord, async (req, res) => {
   else return fail(res, 400, 'Ação inválida.');
   res.json({ ok: true });
 });
+
+// ---------- Gerenciar docentes (coordenação) ----------
+const PERFIS = ['Professor Orientador', 'Coordenação'];
+async function alvo(req, res) {
+  const d = await db.getDocente(req.params.id);
+  if (!d) { fail(res, 404, 'Docente não encontrado.'); return null; }
+  if (d.id === req.user.id) { fail(res, 409, 'Você não pode alterar a sua própria conta.'); return null; } // também garante que sempre sobra uma coordenação ativa
+  return d;
+}
+router.get('/docente/docentes', auth, coord, async (req, res) => res.json((await db.listDocentes()).map(pub)));
+router.post('/docente/docentes/:id/revogar', auth, coord, async (req, res) => { const d = await alvo(req, res); if (!d) return; await db.setStatusDocente(d.id, 'revogado'); res.json({ ok: true }); });
+router.post('/docente/docentes/:id/reativar', auth, coord, async (req, res) => { const d = await alvo(req, res); if (!d) return; await db.setStatusDocente(d.id, 'aprovado'); res.json({ ok: true }); });
+router.put('/docente/docentes/:id/perfil', auth, coord, async (req, res) => {
+  if (!PERFIS.includes(req.body.perfil)) return fail(res, 422, 'Perfil inválido.');
+  const d = await alvo(req, res); if (!d) return; await db.setPerfilDocente(d.id, req.body.perfil); res.json({ ok: true });
+});
+router.delete('/docente/docentes/:id', auth, coord, async (req, res) => { const d = await alvo(req, res); if (!d) return; await db.removerDocente(d.id); res.json({ ok: true }); });
 
 router.use((req, res) => fail(res, 404, 'Rota não encontrada.'));
 module.exports = router;

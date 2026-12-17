@@ -91,3 +91,5 @@ h2{font-size:15px;margin:0 0 4px}
 .oly .olyt h3{margin:0}
 .up{display:flex;gap:12px;align-items:stretch}.drop{flex:1;border:1px dashed #b7c7d3;border-radius:8px;background:#fff;padding:14px;font:inherit;font-size:12px;color:var(--txt);text-align:left}.drop small{display:block;color:var(--mut);margin-top:3px}.drop:hover{border-color:var(--green)}
 .thumb{width:76px;min-height:56px;border:1px solid var(--line);border-radius:8px;background:var(--bg);display:grid;place-items:center;overflow:hidden;flex:none}.thumb img{max-width:100%;max-height:72px;object-fit:contain}
+
+.frow{gap:8px;margin-bottom:8px;flex-wrap:nowrap;align-items:center}.frow .fn{flex:1;min-width:0}.frow .fd{width:170px;flex:none}@media(max-width:700px){.frow{flex-wrap:wrap}.frow .fd{width:auto;flex:1}}

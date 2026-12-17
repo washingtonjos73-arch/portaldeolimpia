@@ -60,11 +60,22 @@ $('#img').onchange = (e) => {
   imgFile = f; imgRemove = false; setThumb(URL.createObjectURL(f));
 };
 $('#imgrm').onclick = () => { imgFile = null; imgRemove = true; $('#img').value = ''; setThumb(''); };
+const iso = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
+const renumera = () => $$('#fases .frow').forEach((r, i) => { const n = $('input', r); if (/^\d+ª Fase$/.test(n.value.trim()) || !n.value.trim()) n.value = `${i + 1}ª Fase`; });
+function faseRow(e = {}) {
+  const r = document.createElement('div'); r.className = 'row frow';
+  const n = $$('#fases .frow').length + 1, data = e.data || '', livre = data && !iso(data); // datas em texto livre (ex.: "10 a 14/06/2026") são preservadas
+  r.innerHTML = `<input class="fn" placeholder="Nome da fase" value="${esc(e.nome || n + 'ª Fase')}" aria-label="Nome da fase ${n}"><input class="fd" type="${livre ? 'text' : 'date'}" value="${esc(data)}" aria-label="Data da fase ${n}" ${livre ? 'placeholder="Data"' : ''}><button type="button" class="ico" aria-label="Remover fase ${n}" title="Remover fase">✕</button>`;
+  $('button', r).onclick = () => { r.remove(); renumera(); };
+  $('#fases').append(r);
+}
+$('#addfase').onclick = () => { if ($$('#fases .frow').length < 8) faseRow(); };
 const docRow = (d = {}) => { const r = document.createElement('div'); r.className = 'row'; r.style.cssText = 'margin-bottom:8px;flex-wrap:nowrap'; r.innerHTML = `<input placeholder="Título (ex.: Edital Oficial 2026)" value="${esc(d.titulo)}"><input placeholder="https://..." value="${esc(d.url)}">`; $('#docs').append(r); };
 function openModal(o) {
   editId = o?.id || null; mf.reset(); $('#docs').innerHTML = ''; $('#mm').hidden = true;
   imgFile = null; imgRemove = false; $('#img').value = ''; $('#imgerr').textContent = ''; setThumb(o?.imagemUrl || ''); $('#mt').textContent = o ? 'Editar Olimpíada' : 'Cadastrar Nova Olimpíada';
-  if (o) { ['sigla', 'nome', 'eixo', 'status', 'modalidade', 'participacao', 'publico'].forEach((k) => (mf.elements[k].value = o[k])); mf.elements.prazo.value = /^\d{4}-/.test(o.prazo) ? o.prazo : ''; mf.elements.prova.value = /^\d{4}-/.test(o.prova) ? o.prova : ''; mf.elements.exigeEquipe.checked = o.exigeEquipe; }
+  if (o) { ['sigla', 'nome', 'eixo', 'status', 'modalidade', 'participacao', 'publico'].forEach((k) => (mf.elements[k].value = o[k])); mf.elements.prazo.value = /^\d{4}-/.test(o.prazo) ? o.prazo : ''; mf.elements.resultado.value = iso(o.resultado) ? o.resultado : ''; mf.elements.exigeEquipe.checked = o.exigeEquipe; }
+  $('#fases').innerHTML = ''; (o ? (o.etapas || []) : [{}]).forEach(faseRow);
   (o?.docs?.length ? o.docs : [{}]).forEach(docRow); mb.classList.add('open'); mf.elements.sigla.focus();
 }
 const closeModal = () => mb.classList.remove('open');
@@ -72,7 +83,8 @@ $('#nova').onclick = () => openModal(); $('#cx').onclick = $('#mx').onclick = cl
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
 mf.onsubmit = async (e) => {
   e.preventDefault(); const b = Object.fromEntries(new FormData(mf)); b.exigeEquipe = mf.elements.exigeEquipe.checked;
-  if (!b.prazo && editId) delete b.prazo; if (!b.prova && editId) delete b.prova;
+  if (!b.prazo && editId) delete b.prazo; if (!b.resultado && editId) delete b.resultado;
+  b.etapas = $$('#fases .frow').map((r) => ({ nome: $('.fn', r).value.trim(), data: $('.fd', r).value.trim() }));
   b.docs = $$('#docs .row').map((r) => { const [t, u] = $$('input', r); return { titulo: t.value.trim(), url: u.value.trim() }; });
   try {
     const r = await api(editId ? '/api/docente/olimpiadas/' + editId : '/api/docente/olimpiadas', { method: editId ? 'PUT' : 'POST', body: b });

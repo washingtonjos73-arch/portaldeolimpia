@@ -3,6 +3,7 @@ const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const uid = () => crypto.randomUUID();
 const hoje = () => new Date().toISOString().slice(0, 10);
+const { derivar, textoFases } = require('./etapas');
 const O = (id, sigla, nome, eixo, status, modalidade, participacao, prazo, prova, resultado, publico, exigeEquipe, fases, docs = []) =>
   ({ id, sigla, nome, eixo, status, modalidade, participacao, fases, prazo, prova, resultado, publico, exigeEquipe, docs });
 
@@ -15,6 +16,7 @@ const olimpiadas = [
   O('obap', 'OBAP', 'Olimpíada Brasileira de Agropecuária', 'Técnica e Gestão', 'breve', 'Híbrida', 'Equipes de 3', 'Previsto: Julho', '—', '—', 'Técnico Integrado', true),
   O('canguru', 'Canguru', 'Canguru de Matemática Brasil', 'Matemática e Lógica', 'encerrada', 'Presencial ou Online', 'Individual', '2026-03-10', '2026-03-20', '2026-04-25', 'Ensino Fundamental / Médio', false),
 ];
+olimpiadas.forEach((o) => { o.etapas = derivar(o); o.fases = textoFases(o.etapas); });
 const inscricoes = [];
 const D = (nome, email, siape, campus, perfil, senha, status, data) => ({ id: uid(), nome, email, siape, campus, perfil, senha: bcrypt.hashSync(senha, 10), status, data });
 const docentes = [
@@ -44,6 +46,9 @@ module.exports = {
   getDocente: async (id) => clone(docentes.find((d) => d.id === id)),
   createDocente: async (d) => { const n = { ...d, id: uid(), status: d.status || 'pendente', data: hoje() }; docentes.push(n); return clone(n); },
   listPendentes: async () => clone(docentes.filter((d) => d.status === 'pendente')),
+  listDocentes: async () => clone(docentes.filter((d) => d.status !== 'pendente').sort((a, b) => a.nome.localeCompare(b.nome))),
+  setStatusDocente: async (id, status) => { const d = docentes.find((x) => x.id === id); if (d) d.status = status; },
+  setPerfilDocente: async (id, perfil) => { const d = docentes.find((x) => x.id === id); if (d) d.perfil = perfil; },
   aprovarDocente: async (id) => { const d = docentes.find((x) => x.id === id); if (d) d.status = 'aprovado'; },
   removerDocente: async (id) => rm(docentes, id),
 };

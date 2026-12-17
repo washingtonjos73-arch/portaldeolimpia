@@ -14,9 +14,12 @@ if (location.pathname === '/docente/cadastro') f.onsubmit = async (e) => {
 };
 if (location.pathname === '/docente/analise') (async () => {
   const email = sessionStorage.getItem('pendente'); if (!email) return (location.href = '/docente/login');
-  try { const d = await api('/api/docente/status?email=' + encodeURIComponent(email));
-    if (d.status === 'aprovado') { $('#box h1').textContent = 'Cadastro aprovado'; $('#box .sub').textContent = 'Seu acesso foi liberado. Entre com seu e-mail e senha.'; }
-    $('#dados').innerHTML = `<div class="row"><span class="mut">Docente</span><b>Prof. ${esc(d.nome)}</b></div><div class="row"><span class="mut">E-mail</span><span>${esc(d.email)}</span></div><div class="row"><span class="mut">SIAPE</span><span>${esc(d.siape)}</span></div>
-    <div class="row"><span class="mut">Status</span><span class="badge ${d.status === 'aprovado' ? 'b-green' : 'b-yellow'}">${d.status === 'aprovado' ? 'Aprovado' : 'Aguardando aprovação'}</span></div>`;
-  } catch (er) { $('#dados').textContent = er.message; }
+  try {
+    const d = await api('/api/docente/status?email=' + encodeURIComponent(email));
+    const [ic, bg, t, p, st, cl] = d.status === 'aprovado' ? ['✓', 'var(--gbg)', 'Cadastro aprovado', 'Seu acesso foi liberado. Entre com seu e-mail e senha.', 'Aprovado', 'b-green']
+      : d.status === 'revogado' ? ['⚠', '#fdeceb', 'Acesso revogado', 'Procure a coordenação do portal para saber mais.', 'Revogado', 'b-gray']
+      : ['⏳', 'var(--ybg)', 'Cadastro em análise', 'Recebemos o seu pedido. A coordenação vai conferir os seus dados e liberar o acesso. Volte e tente entrar mais tarde.', 'Aguardando aprovação', 'b-yellow'];
+    $('#ic').textContent = ic; $('#ic').style.background = bg; $('#at').textContent = t; $('#ap').textContent = p;
+    $('#dados').innerHTML = `<div class="row"><span class="mut">E-mail</span><span>${esc(d.email)}</span></div><div class="row"><span class="mut">Status</span><span class="badge ${cl}">${st}</span></div>`;
+  } catch (er) { $('#at').textContent = 'Não encontramos o cadastro'; $('#ap').textContent = er.message; }
 })();

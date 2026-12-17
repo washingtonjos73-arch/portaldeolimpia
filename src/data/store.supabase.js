@@ -1,13 +1,14 @@
 // Camada de dados (Supabase). Converte snake_case do banco <-> camelCase usado pela API/front.
 const supabase = require('../../supabase');
+const { derivar, textoFases } = require('./etapas');
 
 const run = async (q) => { const { data, error } = await q; if (error) throw new Error(error.message); return data; };
 
 const olimFromRow = (r) => r && ({ id: r.id, sigla: r.sigla, nome: r.nome, eixo: r.eixo, status: r.status, modalidade: r.modalidade,
-  participacao: r.participacao, fases: r.fases || undefined, prazo: r.prazo || '', prova: r.prova || '', resultado: r.resultado || '—',
+  participacao: r.participacao, ...(() => { const etapas = derivar({ etapas: r.etapas, fases: r.fases, prova: r.prova }); return { etapas, fases: textoFases(etapas) }; })(), prazo: r.prazo || '', prova: r.prova || '', resultado: r.resultado || '—',
   publico: r.publico || '', exigeEquipe: !!r.exige_equipe, docs: r.docs || [], imagemUrl: r.imagem_url || '' });
 const olimToRow = (o) => ({ sigla: o.sigla, nome: o.nome, eixo: o.eixo, status: o.status, modalidade: o.modalidade, participacao: o.participacao,
-  fases: o.fases || null, prazo: o.prazo, prova: o.prova, resultado: o.resultado, publico: o.publico, exige_equipe: o.exigeEquipe, docs: o.docs });
+  fases: o.fases || null, etapas: o.etapas, prazo: o.prazo, prova: o.prova, resultado: o.resultado, publico: o.publico, exige_equipe: o.exigeEquipe, docs: o.docs });
 const inscFromRow = (r) => ({ id: r.id, olimpiadaId: r.olimpiada_id, nome: r.nome, nascimento: r.nascimento, cpf: r.cpf, email: r.email,
   telefone: r.telefone, turma: r.turma, equipe: r.equipe || '', data: r.data_inscricao });
 const docFromRow = (r) => r && ({ id: r.id, nome: r.nome, email: r.email, siape: r.siape, campus: r.campus, perfil: r.perfil, status: r.status,
@@ -64,6 +65,9 @@ module.exports = {
   createDocente: async (d) => docFromRow(await run(supabase.from('docentes').insert({ nome: d.nome, email: d.email, siape: d.siape, campus: d.campus,
     perfil: d.perfil, senha_hash: d.senha, status: d.status || 'pendente' }).select().single())),
   listPendentes: async () => (await run(supabase.from('docentes').select('*').eq('status', 'pendente').order('criado_em'))).map(docFromRow),
+  listDocentes: async () => (await run(supabase.from('docentes').select('*').neq('status', 'pendente').order('nome'))).map(docFromRow),
+  setStatusDocente: (id, status) => run(supabase.from('docentes').update({ status }).eq('id', id)),
+  setPerfilDocente: (id, perfil) => run(supabase.from('docentes').update({ perfil }).eq('id', id)),
   aprovarDocente: (id) => run(supabase.from('docentes').update({ status: 'aprovado' }).eq('id', id)),
   removerDocente: (id) => run(supabase.from('docentes').delete().eq('id', id)),
 };
