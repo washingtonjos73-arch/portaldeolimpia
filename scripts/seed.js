@@ -2,8 +2,9 @@
 require('dotenv').config();
 const bcrypt = require('bcryptjs');
 const supabase = require('../supabase');
+const { derivar, textoFases } = require('../src/data/etapas');
 const O = (id, sigla, nome, eixo, status, modalidade, participacao, prazo, prova, resultado, publico, exige, fases) =>
-  ({ id, sigla, nome, eixo, status, modalidade, participacao, prazo, prova, resultado, publico, exige_equipe: exige, fases: fases || null, docs: [] });
+  ({ id, sigla, nome, eixo, status, modalidade, participacao, prazo, prova, resultado, publico, exige_equipe: exige, fases: fases || null, docs: [], etapas: derivar({ fases, prova }) });
 (async () => {
   const lista = [
     O('omif', 'OMIF', 'Olimpíada de Matemática das IFs', 'Matemática e Lógica', 'aberta', 'Presencial', 'Individual', '2026-05-20', '2026-06-15', '2026-07-10', 'Ensino Médio / Técnico Integrado', false, '2 Fases'),

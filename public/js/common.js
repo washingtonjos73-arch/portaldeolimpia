@@ -42,8 +42,6 @@ const maskCPF = (v) => v.replace(/\D/g, '').slice(0, 11).replace(/(\d{3})(\d)/, 
 const maskTel = (v) => v.replace(/\D/g, '').slice(0, 11).replace(/^(\d{2})(\d)/, '($1) $2').replace(/(\d{5})(\d{1,4})$/, '$1-$2');
 function bindPw() { $$('.pw button').forEach((b) => (b.onclick = () => { const i = b.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; })); }
 
-
-
 // Ícone da aba (favicon): garantido em todas as páginas que carregam este arquivo
 (function () {
   [['icon', '/favicon.svg', 'image/svg+xml'], ['icon', '/favicon.ico', ''], ['apple-touch-icon', '/apple-touch-icon.png', '']].forEach(([rel, href, type]) => {

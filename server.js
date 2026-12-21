@@ -33,6 +33,8 @@ app.get('/calendario', page('calendario.html'));
 app.get('/docente/login', page('docente-login.html'));
 app.get('/docente/cadastro', page('docente-cadastro.html'));
 app.get('/docente/analise', page('docente-analise.html'));
+app.get('/docente/esqueci', page('docente-esqueci.html'));
+app.get('/docente/redefinir', page('docente-redefinir.html'));
 app.get('/docente', page('docente.html'));
 
 app.use((err, req, res, next) => {
@@ -42,4 +44,5 @@ app.use((err, req, res, next) => {
   res.status(500).json({ message: 'Erro interno. Tente novamente em instantes.' });
 });
 
+if (PROD && !require('./src/services/mailer').pronto()) console.warn('AVISO: nenhum serviço de e-mail configurado (APPS_SCRIPT_URL e APPS_SCRIPT_SECRET, ou BREVO_API_KEY, ou SMTP_*). A recuperação de senha por e-mail ficará indisponível.');
 app.listen(PORT, () => console.log(`Servidor rodando em http://localhost:${PORT}${PROD ? ' (produção)' : ''}`));

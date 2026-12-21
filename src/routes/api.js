@@ -7,6 +7,7 @@ const db = require('../data/store');
 const TURMAS = require('../config/turmas');
 const { textoFases, ord } = require('../data/etapas');
 const { ordenar } = require('../data/ordem');
+const mailer = require('../services/mailer');
 
 // ---------- utilitários ----------
 if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) throw new Error('JWT_SECRET obrigatório em produção');
@@ -28,6 +29,8 @@ function verify(t = '') {
   const p = JSON.parse(Buffer.from(body, 'base64url').toString());
   return p.exp > Date.now() ? p : null;
 }
+const sv = (d) => crypto.createHash('sha256').update(d.senha).digest('hex').slice(0, 12);
+const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
 const onlyDigits = (s = '') => String(s).replace(/\D/g, '');
 const emailOk = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e || '');
 const alunoEmail = (e) => /^[^\s@]+@aluno\.ifce\.edu\.br$/i.test(e || '');
@@ -44,7 +47,7 @@ const pub = (d) => ({ id: d.id, nome: d.nome, email: d.email, siape: d.siape, ca
 async function auth(req, res, next) {
   const p = verify((req.headers.authorization || '').replace('Bearer ', ''));
   const u = p && (await db.getDocente(p.id));
-  if (!u || u.status !== 'aprovado') return fail(res, 401, 'Sessão expirada. Faça login novamente.');
+  if (!u || u.status !== 'aprovado' || p.sv !== sv(u)) return fail(res, 401, 'Sessão expirada. Faça login novamente.');
   req.user = u; next();
 }
 const coord = (req, res, next) => (req.user.perfil === 'Coordenação' ? next() : fail(res, 403, 'Apenas a coordenação pode fazer isso.'));
@@ -94,7 +97,44 @@ router.post('/docente/login', async (req, res) => {
   falhas.delete(k);
   if (d.status === 'revogado') return fail(res, 403, 'Seu acesso foi revogado. Procure a coordenação do portal.');
   if (d.status !== 'aprovado') return fail(res, 403, 'Seu cadastro ainda aguarda aprovação.', { pendente: true, email: d.email });
-  res.json({ token: sign({ id: d.id, exp: Date.now() + 8 * 3600e3 }), docente: pub(d) });
+  res.json({ token: sign({ id: d.id, exp: Date.now() + 8 * 3600e3, sv: sv(d) }), docente: pub(d) });
+});
+// ---- Recuperação de senha por e-mail ----
+const pedidos = new Map();
+const excedeu = (k, max, janela) => { const agora = Date.now(), l = (pedidos.get(k) || []).filter((t) => agora - t < janela); l.push(agora); pedidos.set(k, l); return l.length > max; };
+setInterval(() => { const agora = Date.now(); for (const [k, l] of pedidos) if (!l.some((t) => agora - t < 3600e3)) pedidos.delete(k); }, 15 * 60e3).unref();
+const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+router.post('/docente/esqueci-senha', async (req, res) => {
+  if (!mailer.pronto()) return fail(res, 503, 'A recuperação de senha por e-mail ainda não foi configurada no servidor. Procure a coordenação.');
+  const resp = { ok: true, message: 'Se esse e-mail estiver cadastrado e ativo, enviamos um link para criar uma nova senha. Ele vale por 1 hora. Confira também a caixa de spam.' }; // resposta igual para qualquer e-mail
+  const email = String(req.body.email || '').trim().toLowerCase();
+  if (!emailOk(email) || excedeu('e|' + email, 1, 120e3) || excedeu('ip|' + req.ip, 10, 3600e3)) return res.json(resp);
+  res.json(resp); // responde na hora (igual para qualquer e-mail); o envio acontece em segundo plano
+  try {
+    const d = await db.getDocenteByEmail(email);
+    if (d && d.status === 'aprovado') {
+      const token = crypto.randomBytes(32).toString('hex'); // só o hash fica guardado; um novo pedido invalida o anterior
+      await db.definirTokenReset(d.id, sha(token), Date.now() + 3600e3);
+      const link = `${mailer.baseUrl(req)}/docente/redefinir?token=${token}`, nome = d.nome.split(' ')[0];
+      await mailer.enviar({ to: d.email, subject: 'Redefinir sua senha — Portal de Olimpíadas IFCE Campus Crato',
+        text: `Olá, ${nome}.\n\nRecebemos um pedido para redefinir a senha do seu acesso ao Portal de Olimpíadas do IFCE Campus Crato. Para criar uma nova senha, abra o link abaixo (vale por 1 hora):\n\n${link}\n\nSe você não fez esse pedido, ignore esta mensagem: sua senha continua a mesma.`,
+        html: `<p>Olá, ${escHtml(nome)}.</p><p>Recebemos um pedido para redefinir a senha do seu acesso ao <b>Portal de Olimpíadas do IFCE Campus Crato</b>. Clique no botão para criar uma nova senha (vale por 1 hora):</p><p><a href="${link}" style="background:#2e9e44;color:#fff;padding:10px 18px;border-radius:7px;text-decoration:none;font-weight:600">Criar nova senha</a></p><p style="color:#555;font-size:13px">Se você não fez esse pedido, ignore esta mensagem: sua senha continua a mesma.</p>` });
+    }
+  } catch (er) {
+    const bloqueio = ['ETIMEDOUT', 'ECONNECTION', 'ESOCKET'].includes(er.code) ? ' — se o serviço está no plano gratuito do Render, as portas SMTP 465 e 587 são bloqueadas (é preciso um plano pago ou um serviço de e-mail por API).' : '';
+    console.error('Falha ao enviar e-mail de recuperação (' + (mailer.provedor() || 'nenhum serviço') + '):', er.message + (mailer.provedor() === 'smtp' ? bloqueio : ''));
+  }
+});
+router.post('/docente/redefinir-senha', async (req, res) => {
+  const { token = '', nova = '', confirmar = '' } = req.body, e = {};
+  if (String(nova).length < 8) e.nova = 'A senha deve ter ao menos 8 caracteres.';
+  if (nova !== confirmar) e.confirmar = 'As senhas não conferem.';
+  if (Object.keys(e).length) return fail(res, 422, 'Corrija os campos destacados.', e);
+  const d = /^[a-f0-9]{64}$/.test(String(token)) && (await db.getDocentePorTokenReset(sha(String(token))));
+  if (!d || d.status !== 'aprovado') return fail(res, 400, 'Link inválido ou expirado. Peça um novo link.');
+  await db.setSenhaDocente(d.id, bcrypt.hashSync(nova, 10)); // apaga o link e derruba os logins antigos
+  for (const k of [...falhas.keys()]) if (k.endsWith('|' + d.email.toLowerCase())) falhas.delete(k); // libera um bloqueio de tentativas, se houver
+  res.json({ ok: true });
 });
 router.post('/docente/logout', (req, res) => res.json({ ok: true })); // token sem estado: o front descarta
 router.post('/docente/cadastro', async (req, res) => {

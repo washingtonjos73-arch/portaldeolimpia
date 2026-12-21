@@ -1,9 +1,9 @@
 if (!sessionStorage.getItem('token')) location.href = '/docente/login';
 const me = JSON.parse(sessionStorage.getItem('docente') || '{}'); let olims = [], editId = null, contagens = {}, imgFile = null, imgRemove = false;
 const rows = (el, html, cols) => (el.innerHTML = html || `<tr><td class="empty" colspan="${cols}">Nada por aqui ainda.</td></tr>`);
-function tab(t) { $$('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === t)); ['ins', 'ger', 'apr'].forEach((s) => ($('#' + s).hidden = s !== t)); $('#exp').hidden = t !== 'ins'; if (t === 'apr') loadApr(); }
+function tab(t) { $$('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === t)); ['ins', 'ger', 'apr', 'doc'].forEach((s) => ($('#' + s).hidden = s !== t)); $('#exp').hidden = t !== 'ins'; if (t === 'apr') loadApr(); if (t === 'doc') loadDoc(); }
 $$('.tabs button').forEach((b) => (b.onclick = () => tab(b.dataset.t)));
-if (me.perfil === 'Coordenação') $('#tapr').hidden = false;
+if (me.perfil === 'Coordenação') { $('#tapr').hidden = false; $('#tdoc').hidden = false; }
 
 async function loadOlims() {
   if (!TURMAS.length) await loadTurmas();
@@ -28,6 +28,13 @@ function renderGer() {
     <td data-l="Status"><select class="badge ${ST[o.status][1]}" data-st="${o.id}" aria-label="Status de ${esc(o.sigla)}" style="border:0">${Object.entries(ST).map(([k, v]) => `<option value="${k}" ${k === o.status ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></td>
     <td data-l=""><button class="btn sm" data-ed="${o.id}">✏ Editar</button> <button class="ico" data-rm="${o.id}" aria-label="Excluir ${esc(o.sigla)}">🗑</button></td></tr>`).join(''), 6);
 }
+async function loadDoc() {
+  const d = await api('/api/docente/docentes');
+  rows($('#r4'), d.map((x) => { const eu = x.id === me.id; return `<tr><td class="first" data-l="Docente"><b>${esc(x.nome)}</b><br><span class="mut" style="font-weight:400;font-size:11px">${esc(x.email)}</span></td><td data-l="SIAPE">${esc(x.siape)}</td><td data-l="Campus">${esc(x.campus)}</td>
+    <td data-l="Perfil">${eu ? esc(x.perfil) + ' <span class="mut">(você)</span>' : `<select data-pf="${x.id}" aria-label="Perfil de ${esc(x.nome)}"><option ${x.perfil === 'Professor Orientador' ? 'selected' : ''}>Professor Orientador</option><option ${x.perfil === 'Coordenação' ? 'selected' : ''}>Coordenação</option></select>`}</td>
+    <td data-l="Situação"><span class="badge ${x.status === 'aprovado' ? 'b-green' : 'b-gray'}">${x.status === 'aprovado' ? 'Ativo' : 'Revogado'}</span></td>
+    <td data-l="">${eu ? '' : (x.status === 'aprovado' ? `<button class="btn sm danger" data-rv="${x.id}">Revogar acesso</button>` : `<button class="btn pri sm" data-ra="${x.id}">Reativar</button>`) + ` <button class="ico" data-xd="${x.id}" aria-label="Excluir conta de ${esc(x.nome)}" title="Excluir conta">🗑</button>`}</td></tr>`; }).join(''), 6);
+}
 async function loadApr() {
   const d = await api('/api/docente/aprovacoes'); $('#tapr').innerHTML = `Aprovações${d.length ? `<span class="n">${d.length}</span>` : ''}`;
   rows($('#r3'), d.map((x) => `<tr><td class="first" data-l="Docente"><b>Prof. ${esc(x.nome)}</b><br><span class="mut" style="font-weight:400;font-size:11px">${esc(x.email)}</span></td><td data-l="SIAPE">${esc(x.siape)}</td><td data-l="Campus">${esc(x.campus)}</td><td data-l="Perfil">${esc(x.perfil)}</td><td data-l="Pedido" class="mut">${fmt(x.data)}</td>
@@ -39,8 +46,14 @@ document.addEventListener('click', async (e) => {
     if (d.del && confirm('Excluir esta pré-inscrição?')) { await api('/api/docente/inscritos/' + d.del, { method: 'DELETE' }); toast('Inscrição excluída'); await loadOlims(); }
     if (d.rm && confirm('Excluir esta olimpíada?')) { await api('/api/docente/olimpiadas/' + d.rm, { method: 'DELETE' }); toast('Olimpíada excluída'); await loadOlims(); }
     if (d.ed) openModal(olims.find((o) => o.id === d.ed));
+    if (d.rv && confirm('Revogar o acesso desta pessoa? Ela perde o acesso ao painel imediatamente.')) { await api(`/api/docente/docentes/${d.rv}/revogar`, { method: 'POST' }); toast('Acesso revogado'); loadDoc(); }
+    if (d.ra) { await api(`/api/docente/docentes/${d.ra}/reativar`, { method: 'POST' }); toast('Acesso reativado'); loadDoc(); }
+    if (d.xd && confirm('Excluir esta conta definitivamente? Isso não pode ser desfeito.')) { await api('/api/docente/docentes/' + d.xd, { method: 'DELETE' }); toast('Conta excluída'); loadDoc(); }
     if (d.ap || d.rc) { await api(`/api/docente/aprovacoes/${d.ap || d.rc}/${d.ap ? 'aprovar' : 'recusar'}`, { method: 'POST' }); toast(d.ap ? 'Docente aprovado' : 'Solicitação recusada'); loadApr(); }
   } catch (er) { toast(er.message); }
+});
+document.addEventListener('change', async (e) => {
+  if (e.target.dataset.pf) { try { await api(`/api/docente/docentes/${e.target.dataset.pf}/perfil`, { method: 'PUT', body: { perfil: e.target.value } }); toast('Perfil atualizado'); } catch (er) { toast(er.message); loadDoc(); } }
 });
 document.addEventListener('change', async (e) => { if (e.target.dataset.st) { try { await api('/api/docente/olimpiadas/' + e.target.dataset.st, { method: 'PUT', body: { status: e.target.value } }); toast('Status atualizado'); loadOlims(); } catch (er) { toast(er.message); } } });
 $('#fo').onchange = $('#ft').onchange = loadIns; let tm; $('#fq').oninput = () => { clearTimeout(tm); tm = setTimeout(loadIns, 200); }; $('#gq').oninput = $('#gs').onchange = renderGer;
@@ -96,4 +109,5 @@ mf.onsubmit = async (e) => {
     closeModal(); toast('Olimpíada salva'); loadOlims();
   } catch (er) { $('#mm').textContent = er.message; $('#mm').hidden = false; }
 };
+if (me.perfil === 'Coordenação') loadApr().catch(() => {}); // mostra o contador de pendentes
 tab('ins'); loadOlims().catch((er) => toast(er.message));

@@ -23,3 +23,22 @@ if (location.pathname === '/docente/analise') (async () => {
     $('#dados').innerHTML = `<div class="row"><span class="mut">E-mail</span><span>${esc(d.email)}</span></div><div class="row"><span class="mut">Status</span><span class="badge ${cl}">${st}</span></div>`;
   } catch (er) { $('#at').textContent = 'Não encontramos o cadastro'; $('#ap').textContent = er.message; }
 })();
+
+if (location.pathname === '/docente/esqueci') f.onsubmit = async (e) => {
+  e.preventDefault(); const b = $('#btn'), ok = $('#okm'); msg.hidden = true; ok.hidden = true; b.disabled = true;
+  try { const r = await api('/api/docente/esqueci-senha', { method: 'POST', body: { email: f.elements.email.value } }); ok.textContent = r.message; ok.hidden = false; setTimeout(() => (b.disabled = false), 15000); }
+  catch (er) { fail(er.message); b.disabled = false; }
+};
+if (location.pathname === '/docente/redefinir') {
+  const token = new URLSearchParams(location.search).get('token') || ''; history.replaceState(null, '', '/docente/redefinir'); // tira o código da barra de endereço
+  f.onsubmit = async (e) => {
+    e.preventDefault(); const b = $('#btn'); msg.hidden = true; showErrors(f, {}); b.disabled = true;
+    try {
+      await api('/api/docente/redefinir-senha', { method: 'POST', body: { token, nova: f.elements.nova.value, confirmar: f.elements.confirmar.value } });
+      $('#sub').textContent = 'Senha alterada! Agora você já pode entrar com a nova senha.'; $$('.f', f).forEach((x) => (x.hidden = true)); b.hidden = true; $('#fim').hidden = false;
+    } catch (er) {
+      showErrors(f, er.errors); fail(er.message); b.disabled = false;
+      if (er.status === 400) { b.hidden = true; $('#fim').hidden = false; $('#irlogin').textContent = 'Pedir um novo link'; $('#irlogin').href = '/docente/esqueci'; }
+    }
+  };
+}
