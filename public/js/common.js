@@ -18,7 +18,7 @@ async function api(url, opt = {}) {
   return j;
 }
 function toast(m) { const t = Object.assign(document.createElement('div'), { className: 'toast', textContent: m, role: 'status' }); document.body.append(t); setTimeout(() => t.remove(), 2800); }
-const LOGO = '<img src="/logo.png" alt="IFCE" width="34" height="34" style="width:34px;height:34px;border-radius:8px;flex:none">';
+const LOGO = '<img src="/logo.png" alt="IFCE" width="40" height="40" style="width:40px;height:40px;flex:none">';
 function shell(kind, active) {
   const h = $('#hdr'), logged = !!sessionStorage.getItem('token');
   if (kind === 'public') h.innerHTML = `<div class="wrap"><a class="brand" href="/">${LOGO}<span>IFCE • Portal de Olimpíadas Acadêmicas<small>Campus Crato</small></span></a>
