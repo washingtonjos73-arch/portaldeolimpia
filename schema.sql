@@ -58,3 +58,15 @@ alter table docentes
   add column if not exists token_reset text,
   add column if not exists token_reset_expira timestamptz;
 notify pgrst, 'reload schema';
+
+-- Mural de Honra (rode uma vez)
+create table if not exists mural (
+  id uuid primary key default gen_random_uuid(),
+  titulo text not null, olimpiada text not null, ano int not null,
+  medalha text not null check (medalha in ('ouro','prata','bronze','mencao')),
+  curso text, turma text, frase text, foto_url text,
+  visivel boolean not null default true, ordem int not null default 0,
+  criado_em timestamptz default now()
+);
+alter table mural enable row level security; -- só o servidor (service_role) acessa
+notify pgrst, 'reload schema';

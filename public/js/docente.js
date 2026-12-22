@@ -1,7 +1,7 @@
 if (!sessionStorage.getItem('token')) location.href = '/docente/login';
 const me = JSON.parse(sessionStorage.getItem('docente') || '{}'); let olims = [], editId = null, contagens = {}, imgFile = null, imgRemove = false;
 const rows = (el, html, cols) => (el.innerHTML = html || `<tr><td class="empty" colspan="${cols}">Nada por aqui ainda.</td></tr>`);
-function tab(t) { $$('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === t)); ['ins', 'ger', 'apr', 'doc'].forEach((s) => ($('#' + s).hidden = s !== t)); $('#exp').hidden = t !== 'ins'; if (t === 'apr') loadApr(); if (t === 'doc') loadDoc(); }
+function tab(t) { $$('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === t)); ['ins', 'ger', 'mur', 'apr', 'doc'].forEach((s) => ($('#' + s).hidden = s !== t)); $('#exp').hidden = t !== 'ins'; $('#nova').hidden = t === 'mur'; $('#novaf').hidden = t !== 'mur'; if (t === 'apr') loadApr(); if (t === 'doc') loadDoc(); if (t === 'mur') loadMur(); }
 $$('.tabs button').forEach((b) => (b.onclick = () => tab(b.dataset.t)));
 if (me.perfil === 'Coordenação') { $('#tapr').hidden = false; $('#tdoc').hidden = false; }
 

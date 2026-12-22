@@ -87,6 +87,12 @@ router.post('/olimpiadas/:id/inscricoes', async (req, res) => {
   res.status(201).json({ olimpiada: `${o.sigla} — ${o.nome}`, estudante: n.nome, turma: n.turma, status: 'Aguardando efetivação docente' });
 });
 
+// ---------- Mural de Honra (público) ----------
+router.get('/mural', async (req, res) => {
+  const itens = (await db.listMural({ soVisiveis: true })).map(({ id, titulo, olimpiada, ano, medalha, curso, turma, frase, fotoUrl }) => ({ id, titulo, olimpiada, ano, medalha, curso, turma, frase, fotoUrl }));
+  res.json({ itens, anos: [...new Set(itens.map((m) => m.ano))].sort((a, b) => b - a), olimpiadas: [...new Set(itens.map((m) => m.olimpiada))].sort() });
+});
+
 // ---------- Docente: acesso ----------
 router.post('/docente/login', async (req, res) => {
   const { email = '', senha = '' } = req.body;
@@ -228,6 +234,48 @@ router.put('/docente/olimpiadas/:id/imagem', auth, express.raw({ type: () => tru
 router.delete('/docente/olimpiadas/:id/imagem', auth, async (req, res) => {
   if (!(await db.getOlimpiada(req.params.id))) return fail(res, 404, 'Olimpíada não encontrada.');
   await db.removerImagem(req.params.id); res.json({ ok: true });
+});
+
+// ---------- Mural de Honra (painel docente) ----------
+const MEDALHAS = ['ouro', 'prata', 'bronze', 'mencao'];
+function muralCampos(b) {
+  const e = {}, t = (v, n) => String(v || '').trim().slice(0, n), ano = parseInt(b.ano, 10);
+  const d = { titulo: t(b.titulo, 120), olimpiada: t(b.olimpiada, 40), ano, medalha: b.medalha, curso: t(b.curso, 80), turma: t(b.turma, 30), frase: t(b.frase, 280), visivel: b.visivel !== false };
+  if (d.titulo.length < 3) e.titulo = 'Informe o nome do estudante (ou da equipe).';
+  if (!d.olimpiada) e.olimpiada = 'Informe a olimpíada.';
+  if (!(ano >= 2000 && ano <= new Date().getFullYear() + 1)) e.ano = 'Ano inválido.';
+  if (!MEDALHAS.includes(d.medalha)) e.medalha = 'Escolha a premiação.';
+  return { d, e };
+}
+router.get('/docente/mural', auth, async (req, res) => res.json({ itens: await db.listMural() }));
+router.post('/docente/mural', auth, async (req, res) => {
+  const { d, e } = muralCampos(req.body);
+  if (Object.keys(e).length) return fail(res, 422, 'Corrija os campos destacados.', e);
+  res.status(201).json(await db.createMural(d));
+});
+router.put('/docente/mural/:id', auth, async (req, res) => {
+  const atual = await db.getMural(req.params.id);
+  if (!atual) return fail(res, 404, 'Registro não encontrado.');
+  const { d, e } = muralCampos({ ...atual, ...req.body });
+  if (Object.keys(e).length) return fail(res, 422, 'Corrija os campos destacados.', e);
+  res.json(await db.updateMural(atual.id, d));
+});
+router.post('/docente/mural/:id/mover', auth, async (req, res) => {
+  if (!['cima', 'baixo'].includes(req.body.dir)) return fail(res, 422, 'Direção inválida.');
+  if (!(await db.getMural(req.params.id))) return fail(res, 404, 'Registro não encontrado.');
+  await db.moverMural(req.params.id, req.body.dir); res.json({ ok: true });
+});
+router.delete('/docente/mural/:id', auth, async (req, res) => {
+  try { await db.removerFotoMural(req.params.id); } catch { /* a foto é parte do registro */ }
+  await db.deleteMural(req.params.id); res.json({ ok: true });
+});
+router.put('/docente/mural/:id/foto', auth, express.raw({ type: () => true, limit: '2mb' }), async (req, res) => {
+  if (!(await db.getMural(req.params.id))) return fail(res, 404, 'Registro não encontrado.');
+  const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  if (!buf.length) return fail(res, 422, 'Nenhuma imagem recebida.');
+  const tipo = tipoImagem(buf);
+  if (!tipo) return fail(res, 415, 'Formato inválido. Use PNG, JPG ou WebP.');
+  res.json({ fotoUrl: await db.salvarFotoMural(req.params.id, buf, tipo) });
 });
 
 // ---------- Aprovações (coordenação) ----------

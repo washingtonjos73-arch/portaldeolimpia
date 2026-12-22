@@ -24,6 +24,7 @@ const docentes = [
   D('Sidney de Lima Pinto', 'sidney.pinto@ifce.edu.br', '1948203', 'Campus Crato', 'Professor Orientador', 'senha-temporaria', 'pendente', hoje()),
   D('Camila Vasconcelos Moura', 'camila.moura@ifce.edu.br', '2104857', 'Campus Juazeiro do Norte', 'Coordenação', 'senha-temporaria', 'pendente', hoje()),
 ];
+const mural = []; // Mural de Honra (começa vazio; os docentes cadastram)
 const clone = (x) => (x ? JSON.parse(JSON.stringify(x)) : x);
 const rm = (arr, id) => { const i = arr.findIndex((x) => x.id === id); if (i >= 0) arr.splice(i, 1); };
 
@@ -35,6 +36,20 @@ module.exports = {
   salvarImagem: async (id, buf, mime) => { const o = olimpiadas.find((x) => x.id === id); o.imagemUrl = `data:${mime};base64,${buf.toString('base64')}`; return o.imagemUrl; },
   removerImagem: async (id) => { const o = olimpiadas.find((x) => x.id === id); if (o) o.imagemUrl = ''; },
   deleteOlimpiada: async (id) => { rm(olimpiadas, id); for (let i = inscricoes.length - 1; i >= 0; i--) if (inscricoes[i].olimpiadaId === id) inscricoes.splice(i, 1); },
+
+  // ----- mural de honra -----
+  listMural: async ({ soVisiveis } = {}) => clone(mural.filter((m) => !soVisiveis || (m.visivel && m.fotoUrl)).sort((a, b) => a.ordem - b.ordem || a.criado - b.criado)),
+  getMural: async (id) => clone(mural.find((m) => m.id === id)),
+  createMural: async (m) => { const n = { ...m, id: uid(), fotoUrl: '', visivel: m.visivel !== false, ordem: mural.length ? Math.min(...mural.map((x) => x.ordem)) - 1 : 0, criado: Date.now() }; mural.push(n); return clone(n); },
+  updateMural: async (id, m) => { const x = mural.find((i) => i.id === id); Object.assign(x, m); return clone(x); },
+  moverMural: async (id, dir) => {
+    const l = mural.sort((a, b) => a.ordem - b.ordem || a.criado - b.criado), i = l.findIndex((x) => x.id === id), j = dir === 'cima' ? i - 1 : i + 1;
+    if (i < 0 || j < 0 || j >= l.length) return;
+    [l[i], l[j]] = [l[j], l[i]]; l.forEach((x, k) => { x.ordem = k; });
+  },
+  deleteMural: async (id) => rm(mural, id),
+  salvarFotoMural: async (id, buf, mime) => { const m = mural.find((x) => x.id === id); m.fotoUrl = `data:${mime};base64,${buf.toString('base64')}`; return m.fotoUrl; },
+  removerFotoMural: async (id) => { const m = mural.find((x) => x.id === id); if (m) m.fotoUrl = ''; },
 
   listInscricoes: async ({ olimpiada, turma } = {}) => clone(inscricoes.filter((i) => (!olimpiada || i.olimpiadaId === olimpiada) && (!turma || i.turma === turma))),
   createInscricao: async (i) => { const n = { ...i, id: uid(), equipe: i.equipe || '', data: hoje() }; inscricoes.push(n); return clone(n); },

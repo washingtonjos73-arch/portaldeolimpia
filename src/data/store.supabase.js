@@ -21,6 +21,11 @@ const apagarArquivo = async (url) => { // melhor esforço: remove o arquivo anti
   if (path) await supabase.storage.from(BUCKET).remove([decodeURIComponent(path)]);
 };
 
+const muralFromRow = (r) => r && ({ id: r.id, titulo: r.titulo, olimpiada: r.olimpiada, ano: r.ano, medalha: r.medalha, curso: r.curso || '', turma: r.turma || '',
+  frase: r.frase || '', fotoUrl: r.foto_url || '', visivel: r.visivel !== false, ordem: r.ordem || 0 });
+const muralToRow = (m) => ({ titulo: m.titulo, olimpiada: m.olimpiada, ano: m.ano, medalha: m.medalha, curso: m.curso || null, turma: m.turma || null, frase: m.frase || null, visivel: m.visivel !== false });
+const muralLista = async () => (await run(supabase.from('mural').select('*').order('ordem', { ascending: true }).order('criado_em', { ascending: true }))).map(muralFromRow);
+
 module.exports = {
   // ----- olimpíadas -----
   listOlimpiadas: async () => (await run(supabase.from('olimpiadas').select('*').order('criado_em', { ascending: true }))).map(olimFromRow),
@@ -43,6 +48,37 @@ module.exports = {
     await apagarArquivo(atual && atual.imagem_url).catch(() => {});
   },
   deleteOlimpiada: (id) => run(supabase.from('olimpiadas').delete().eq('id', id)),
+
+  // ----- mural de honra -----
+  listMural: async ({ soVisiveis } = {}) => (await muralLista()).filter((m) => !soVisiveis || (m.visivel && m.fotoUrl)),
+  getMural: async (id) => muralFromRow(await run(supabase.from('mural').select('*').eq('id', id).maybeSingle())),
+  createMural: async (m) => {
+    const l = await muralLista(), ordem = l.length ? Math.min(...l.map((x) => x.ordem)) - 1 : 0; // o mais novo aparece primeiro
+    return muralFromRow(await run(supabase.from('mural').insert({ ...muralToRow(m), ordem }).select().single()));
+  },
+  updateMural: async (id, m) => muralFromRow(await run(supabase.from('mural').update(muralToRow(m)).eq('id', id).select().single())),
+  moverMural: async (id, dir) => {
+    const l = await muralLista(), i = l.findIndex((x) => x.id === id), j = dir === 'cima' ? i - 1 : i + 1;
+    if (i < 0 || j < 0 || j >= l.length) return;
+    [l[i], l[j]] = [l[j], l[i]];
+    await Promise.all(l.map((x, k) => (x.ordem === k ? null : run(supabase.from('mural').update({ ordem: k }).eq('id', x.id))))); // renumera 0..n sem repetir
+  },
+  deleteMural: (id) => run(supabase.from('mural').delete().eq('id', id)),
+  salvarFotoMural: async (id, buf, mime) => {
+    const atual = await run(supabase.from('mural').select('foto_url').eq('id', id).maybeSingle());
+    const path = `mural-${id}-${Date.now()}.${EXT[mime]}`;
+    const up = await supabase.storage.from(BUCKET).upload(path, buf, { contentType: mime, upsert: true });
+    if (up.error) throw new Error(up.error.message);
+    const url = supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+    await run(supabase.from('mural').update({ foto_url: url }).eq('id', id));
+    await apagarArquivo(atual && atual.foto_url).catch(() => {});
+    return url;
+  },
+  removerFotoMural: async (id) => {
+    const atual = await run(supabase.from('mural').select('foto_url').eq('id', id).maybeSingle());
+    await run(supabase.from('mural').update({ foto_url: null }).eq('id', id));
+    await apagarArquivo(atual && atual.foto_url).catch(() => {});
+  },
 
   // ----- inscrições -----
   listInscricoes: async ({ olimpiada, turma } = {}) => {

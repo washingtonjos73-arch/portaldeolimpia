@@ -22,11 +22,11 @@ const LOGO = '<img src="/logo.png" alt="IFCE" width="40" height="40" style="widt
 function shell(kind, active) {
   const h = $('#hdr'), logged = !!sessionStorage.getItem('token');
   if (kind === 'public') h.innerHTML = `<div class="wrap"><a class="brand" href="/">${LOGO}<span>IFCE • Portal de Olimpíadas Acadêmicas<small>Campus Crato</small></span></a>
-    <nav class="nav"><a href="/" class="${active === 'o' ? 'on' : ''}">Olimpíadas</a><a href="/calendario" class="${active === 'c' ? 'on' : ''}">Calendário Unificado</a></nav>
+    <nav class="nav"><a href="/" class="${active === 'o' ? 'on' : ''}">Olimpíadas</a><a href="/calendario" class="${active === 'c' ? 'on' : ''}">Calendário Unificado</a><a href="/mural" class="${active === 'm' ? 'on' : ''}">Mural de Honra</a></nav>
     <div class="hdr-act"><a class="btn ghost" href="${logged ? '/docente' : '/docente/login'}">Painel Docente</a></div>
     <button class="burger" aria-label="Menu">☰</button></div>`;
   else if (kind === 'docente') h.innerHTML = `<div class="wrap"><a class="brand" href="/docente">${LOGO}<span>Painel Docente • IFCE<small>Campus Crato</small></span></a>
-    <nav class="nav"><a href="/calendario">Calendário</a></nav><div class="hdr-act"><a class="btn ghost" href="/">Ver Portal Público</a><button class="btn ghost" id="sair">Sair</button></div>
+    <nav class="nav"><a href="/calendario">Calendário</a><a href="/mural">Mural de Honra</a></nav><div class="hdr-act"><a class="btn ghost" href="/">Ver Portal Público</a><button class="btn ghost" id="sair">Sair</button></div>
     <button class="burger" aria-label="Menu">☰</button></div>`;
   else h.innerHTML = `<div class="wrap"><a class="brand" href="/">${LOGO}<span>IFCE • Portal de Olimpíadas Acadêmicas<small>Campus Crato</small></span></a><div class="hdr-act"><a class="btn ghost" href="/">← Voltar ao Portal</a></div><button class="burger" aria-label="Menu">☰</button></div>`;
   $('.burger', h).onclick = () => h.classList.toggle('open');

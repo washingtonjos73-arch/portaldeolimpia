@@ -30,6 +30,7 @@ const page = (f) => (req, res) => res.sendFile(path.join(__dirname, 'public', f)
 app.get('/', page('index.html'));
 app.get('/olimpiada/:id', page('olimpiada.html'));
 app.get('/calendario', page('calendario.html'));
+app.get('/mural', page('mural.html'));
 app.get('/docente/login', page('docente-login.html'));
 app.get('/docente/cadastro', page('docente-cadastro.html'));
 app.get('/docente/analise', page('docente-analise.html'));
